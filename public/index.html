@@ -15,6 +15,7 @@ input[type=range]{flex:1;min-width:120px}.dot{width:14px;height:14px;border-radi
 .item{display:flex;gap:10px;align-items:center;padding:7px 4px;border-bottom:1px solid var(--bd);cursor:pointer}.item small{margin-left:auto;color:var(--mu)}
 .tl{display:flex;align-items:flex-end;gap:1px;height:56px;margin:8px 0}.tl i{flex:1;min-height:3px;border-radius:2px 2px 0 0}
 .mu{color:var(--mu);font-size:13px}
+.maplibregl-popup-content{color:#14262e;font:14px/1.4 system-ui,sans-serif}
 </style></head><body><main>
 <section class="card" style="grid-column:1/-1">
  <div class="row"><b id="when" style="font-size:20px"></b><span id="wnd"></span></div>
@@ -27,7 +28,7 @@ input[type=range]{flex:1;min-width:120px}.dot{width:14px;height:14px;border-radi
 const R=Math.PI/180,NOM=["tramuntana","gregal","llevant","xaloc","migjorn","llebeig","ponent","mestral"];
 const nm=d=>NOM[Math.round(d/45)%8],on=(d,s,f)=>s*Math.cos((d-f)*R);
 const col=E=>E<1.5?"#1f9d6a":E<3.5?"#d99a1c":"#d0452f",lab=E=>E<1.5?"Bona":E<3.5?"Acceptable":"Poc recomanable";
-const $=id=>document.getElementById(id);let F,S,sel=0,map,mapReady=false;
+const $=id=>document.getElementById(id);let F,S,sel=0,map,mapReady=false,pop=null;
 function series(c,k){const tau=c.tau*k;let E=Math.max(on(c.dir[0],c.spd[0],c.face),0);
  return c.dir.map((d,i)=>{const o=on(d,c.spd[i],c.face),t=Math.max(o,0);E=tau===0?t:E+(1-Math.exp(-1/tau))*(t-E);return{E,o}})}
 const fmt=t=>new Date(t).toLocaleString("ca",{weekday:"short",hour:"2-digit",minute:"2-digit"});
@@ -38,8 +39,10 @@ function update(){
  if(mapReady)map.getSource("c").setData({type:"FeatureCollection",features:F.coves.map((c,i)=>({type:"Feature",
   geometry:{type:"Point",coordinates:[c.lon,c.lat]},properties:{i,name:c.name,color:col(S[i][h].E),sel:i===sel?1:0}}))});
  const c=F.coves[sel],s=S[sel],n=s[h];
+ const arrow=`<span style="display:inline-block;transform:rotate(${(c.dir[h]+180)%360}deg)">↑</span>`;
+ if(pop)pop.setLngLat([c.lon,c.lat]).setHTML(`<b>${c.name}</b><br>${arrow} ${nm(c.dir[h])} (${c.dir[h]}°) · <b>${c.spd[h]} m/s</b><br>${lab(n.E)}`);
  $("detail").innerHTML=`<div class="row"><b style="font-size:18px">${c.name}</b><span class="dot" style="background:${col(n.E)}"></span><b>${lab(n.E)}</b></div>
- <p class="mu">${n.o>.3?"El vent hi entra de cara ("+n.o.toFixed(1)+" m/s).":n.o<-.3?"El vent surt de terra cap a mar ("+(-n.o).toFixed(1)+" m/s).":"Vent paral·lel a la cala."}</p>
+ <p style="margin:6px 0;font-size:18px">${arrow} ${nm(c.dir[h])} (${c.dir[h]}°) · <b>${c.spd[h]} m/s</b></p><p class="mu">${n.o>.3?"El vent hi entra de cara ("+n.o.toFixed(1)+" m/s).":n.o<-.3?"El vent surt de terra cap a mar ("+(-n.o).toFixed(1)+" m/s).":"Vent paral·lel a la cala."}</p>
  <div class="tl">${s.map((v,j)=>`<i title="${fmt(F.time[j])}" style="height:${Math.min(100,v.E*9+6)}%;background:${col(v.E)};${j===h?"outline:2px solid var(--tx)":""}"></i>`).join("")}</div>
  ${n.o<-7?'<p style="color:var(--r)">⚠ Vent fort de terra a mar: aigua neta però perillós per a inflables.</p>':""}`;
  const ord=F.coves.map((_,i)=>i).sort((a,b)=>S[a][h].E-S[b][h].E);
@@ -56,7 +59,7 @@ map=new maplibregl.Map({container:"map",center:[4.05,39.97],zoom:9.3,style:{vers
  layers:[{id:"osm",type:"raster",source:"osm"}]}});
 map.on("load",()=>{map.addSource("c",{type:"geojson",data:{type:"FeatureCollection",features:[]}});
  map.addLayer({id:"c",type:"circle",source:"c",paint:{"circle-color":["get","color"],"circle-radius":["case",["==",["get","sel"],1],11,7],"circle-stroke-width":2,"circle-stroke-color":"#14262e"}});
- map.on("click","c",e=>{sel=e.features[0].properties.i;update()});
+ map.on("click","c",e=>{sel=+e.features[0].properties.i;if(!pop){pop=new maplibregl.Popup({offset:12}).addTo(map).setLngLat([0,0]);pop.on("close",()=>{pop=null})}update()});
  map.on("mouseenter","c",()=>map.getCanvas().style.cursor="pointer");map.on("mouseleave","c",()=>map.getCanvas().style.cursor="");
  mapReady=true;update()});
 $("h").oninput=$("k").oninput=update;
