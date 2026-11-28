@@ -1,0 +1,63 @@
+<!DOCTYPE html><html lang="ca"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Cales de Menorca: vent i bany</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<style>
+:root{--bg:#eef3f2;--card:#fff;--tx:#14262e;--mu:#5b6d75;--bd:#d9e2e1;--g:#1f9d6a;--y:#d99a1c;--r:#d0452f;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#0d171b;--card:#15242a;--tx:#e6eff1;--mu:#8fa3ab;--bd:#233840}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 system-ui,sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+main{max-width:1100px;margin:auto;padding:12px;display:grid;gap:12px;grid-template-columns:1.5fr 1fr}
+@media(max-width:820px){main{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px}
+#map{height:440px;border-radius:8px}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+input[type=range]{flex:1;min-width:120px}.dot{width:14px;height:14px;border-radius:50%;flex:none}
+.item{display:flex;gap:10px;align-items:center;padding:7px 4px;border-bottom:1px solid var(--bd);cursor:pointer}.item small{margin-left:auto;color:var(--mu)}
+.tl{display:flex;align-items:flex-end;gap:1px;height:56px;margin:8px 0}.tl i{flex:1;min-height:3px;border-radius:2px 2px 0 0}
+.mu{color:var(--mu);font-size:13px}
+</style></head><body><main>
+<section class="card" style="grid-column:1/-1">
+ <div class="row"><b id="when" style="font-size:20px"></b><span id="wnd"></span></div>
+ <div class="row"><label for="h">Hora</label><input id="h" type="range" min="0" value="0"></div>
+ <div class="row"><label for="k">Inèrcia del mar</label><input id="k" type="range" min="0" max="2" step=".25" value="1"><span id="kv"></span></div>
+ <div class="mu" id="meta"></div></section>
+<section class="card"><div id="map"></div></section>
+<div><section class="card" id="detail" style="margin-bottom:12px"></section><section class="card" id="list"></section></div>
+<script>
+const R=Math.PI/180,NOM=["tramuntana","gregal","llevant","xaloc","migjorn","llebeig","ponent","mestral"];
+const nm=d=>NOM[Math.round(d/45)%8],on=(d,s,f)=>s*Math.cos((d-f)*R);
+const col=E=>E<1.5?"#1f9d6a":E<3.5?"#d99a1c":"#d0452f",lab=E=>E<1.5?"Bona":E<3.5?"Acceptable":"Poc recomanable";
+const $=id=>document.getElementById(id);let F,S,sel=0,map,mapReady=false;
+function series(c,k){const tau=c.tau*k;let E=Math.max(on(c.dir[0],c.spd[0],c.face),0);
+ return c.dir.map((d,i)=>{const o=on(d,c.spd[i],c.face),t=Math.max(o,0);E=tau===0?t:E+(1-Math.exp(-1/tau))*(t-E);return{E,o}})}
+const fmt=t=>new Date(t).toLocaleString("ca",{weekday:"short",hour:"2-digit",minute:"2-digit"});
+function update(){
+ if(!F)return;const h=+$("h").value,k=+$("k").value;S=F.coves.map(c=>series(c,k));
+ $("when").textContent=fmt(F.time[h]);$("kv").textContent=k===0?"sense inèrcia":"×"+k;
+ const w=F.coves[sel];$("wnd").textContent=`Vent a ${w.name}: ${nm(w.dir[h])} ${w.spd[h]} m/s`;
+ if(mapReady)map.getSource("c").setData({type:"FeatureCollection",features:F.coves.map((c,i)=>({type:"Feature",
+  geometry:{type:"Point",coordinates:[c.lon,c.lat]},properties:{i,name:c.name,color:col(S[i][h].E),sel:i===sel?1:0}}))});
+ const c=F.coves[sel],s=S[sel],n=s[h];
+ $("detail").innerHTML=`<div class="row"><b style="font-size:18px">${c.name}</b><span class="dot" style="background:${col(n.E)}"></span><b>${lab(n.E)}</b></div>
+ <p class="mu">${n.o>.3?"El vent hi entra de cara ("+n.o.toFixed(1)+" m/s).":n.o<-.3?"El vent surt de terra cap a mar ("+(-n.o).toFixed(1)+" m/s).":"Vent paral·lel a la cala."}</p>
+ <div class="tl">${s.map((v,j)=>`<i title="${fmt(F.time[j])}" style="height:${Math.min(100,v.E*9+6)}%;background:${col(v.E)};${j===h?"outline:2px solid var(--tx)":""}"></i>`).join("")}</div>
+ ${n.o<-7?'<p style="color:var(--r)">⚠ Vent fort de terra a mar: aigua neta però perillós per a inflables.</p>':""}`;
+ const ord=F.coves.map((_,i)=>i).sort((a,b)=>S[a][h].E-S[b][h].E);
+ $("list").innerHTML="<b>Millors cales ara</b>"+ord.map(i=>`<div class="item" data-i="${i}"><span class="dot" style="background:${col(S[i][h].E)}"></span>${F.coves[i].name}<small>${lab(S[i][h].E)}</small></div>`).join("");
+ document.querySelectorAll(".item").forEach(e=>e.onclick=()=>{sel=+e.dataset.i;update()});
+}
+fetch("forecast.json").then(r=>r.json()).then(f=>{F=f;const now=Date.now();
+ let h=f.time.findIndex(t=>new Date(t).getTime()>now)-1;h=Math.max(0,h);
+ $("h").max=f.time.length-1;$("h").value=h;
+ $("meta").textContent=`Model: ${f.model} · actualitzat ${new Date(f.generated).toLocaleString("ca")}`;
+ update()}).catch(()=>$("meta").textContent="No s’ha pogut carregar forecast.json (executa «npm run forecast»).");
+map=new maplibregl.Map({container:"map",center:[4.05,39.97],zoom:9.3,style:{version:8,
+ sources:{osm:{type:"raster",tileSize:256,tiles:["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],attribution:"© OpenStreetMap"}},
+ layers:[{id:"osm",type:"raster",source:"osm"}]}});
+map.on("load",()=>{map.addSource("c",{type:"geojson",data:{type:"FeatureCollection",features:[]}});
+ map.addLayer({id:"c",type:"circle",source:"c",paint:{"circle-color":["get","color"],"circle-radius":["case",["==",["get","sel"],1],11,7],"circle-stroke-width":2,"circle-stroke-color":"#14262e"}});
+ map.on("click","c",e=>{sel=e.features[0].properties.i;update()});
+ map.on("mouseenter","c",()=>map.getCanvas().style.cursor="pointer");map.on("mouseleave","c",()=>map.getCanvas().style.cursor="");
+ mapReady=true;update()});
+$("h").oninput=$("k").oninput=update;
+</script></main></body></html>
