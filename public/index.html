@@ -35,7 +35,7 @@ const fmt=t=>new Date(t).toLocaleString("ca",{weekday:"short",hour:"2-digit",min
 function update(){
  if(!F)return;const h=+$("h").value,k=+$("k").value;S=F.coves.map(c=>series(c,k));
  $("when").textContent=fmt(F.time[h]);$("kv").textContent=k===0?"sense inèrcia":"×"+k;
- const w=F.coves[sel];$("wnd").textContent=`Vent a ${w.name}: ${nm(w.dir[h])} ${w.spd[h]} m/s`;
+ const w=F.coves[sel];$("wnd").textContent=`Vent a ${w.name}: ${nm(w.dir[h])} ${w.spd[h]} m/s · ${w.hd[h]?"AROME 1,5 km":"model general 11 km"}`;
  if(mapReady)map.getSource("c").setData({type:"FeatureCollection",features:F.coves.map((c,i)=>({type:"Feature",
   geometry:{type:"Point",coordinates:[c.lon,c.lat]},properties:{i,name:c.name,color:col(S[i][h].E),sel:i===sel?1:0}}))});
  const c=F.coves[sel],s=S[sel],n=s[h];
@@ -64,3 +64,4 @@ map.on("load",()=>{map.addSource("c",{type:"geojson",data:{type:"FeatureCollecti
  mapReady=true;update()});
 $("h").oninput=$("k").oninput=update;
 </script></main></body></html>
+
