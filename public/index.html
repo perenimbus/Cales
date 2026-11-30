@@ -21,6 +21,7 @@ input[type=range]{flex:1;min-width:120px}.dot{width:14px;height:14px;border-radi
  <div class="row"><b id="when" style="font-size:20px"></b><span id="wnd"></span></div>
  <div class="row"><label for="h">Hora</label><input id="h" type="range" min="0" value="0"></div>
  <div class="row"><label for="k">Inèrcia del mar</label><input id="k" type="range" min="0" max="2" step=".25" value="1"><span id="kv"></span></div>
+ <div class="row"><label for="d">Dia passat</label><input id="d" type="date" min="2022-11-14"><button id="today">Torna a avui</button></div>
  <div class="mu" id="meta"></div></section>
 <section class="card"><div id="map"></div></section>
 <div><section class="card" id="detail" style="margin-bottom:12px"></section><section class="card" id="list"></section></div>
@@ -49,11 +50,29 @@ function update(){
  $("list").innerHTML="<b>Millors cales ara</b>"+ord.map(i=>`<div class="item" data-i="${i}"><span class="dot" style="background:${col(S[i][h].E)}"></span>${F.coves[i].name}<small>${lab(S[i][h].E)}</small></div>`).join("");
  document.querySelectorAll(".item").forEach(e=>e.onclick=()=>{sel=+e.dataset.i;update()});
 }
-fetch("forecast.json").then(r=>r.json()).then(f=>{F=f;const now=Date.now();
- let h=f.time.findIndex(t=>new Date(t).getTime()>now)-1;h=Math.max(0,h);
- $("h").max=f.time.length-1;$("h").value=h;
- $("meta").textContent=`Model: ${f.model} · actualitzat ${new Date(f.generated).toLocaleString("ca")}`;
- update()}).catch(()=>$("meta").textContent="No s’ha pogut carregar forecast.json (executa «npm run forecast»).");
+let LIVE;
+function setF(f,h,txt){F=f;$("h").max=f.time.length-1;$("h").value=h;$("meta").textContent=txt;update()}
+function goLive(){const now=Date.now();const h=LIVE.time.findIndex(t=>new Date(t).getTime()>now)-1;
+ setF(LIVE,Math.max(0,h),`Model: ${LIVE.model} · actualitzat ${new Date(LIVE.generated).toLocaleString("ca")}`)}
+async function loadDay(d){
+ if(!d||!LIVE)return;$("meta").textContent="Carregant "+d+"…";
+ const t=new Date(d+"T12:00:00Z"),D=864e5,iso=x=>new Date(x).toISOString().slice(0,10);
+ const q=new URLSearchParams({latitude:LIVE.coves.map(c=>c.lat).join(","),longitude:LIVE.coves.map(c=>c.lon).join(","),
+  start_date:iso(t-D),end_date:iso(+t+D),hourly:"wind_speed_10m,wind_direction_10m",wind_speed_unit:"ms",timezone:"Europe/Madrid",models:"meteofrance_arome_france_hd"});
+ try{const r=await fetch("https://historical-forecast-api.open-meteo.com/v1/forecast?"+q);if(!r.ok)throw 0;
+  let j=await r.json();j=Array.isArray(j)?j:[j];
+  if(j.some(x=>x.hourly.wind_speed_10m.some(v=>v==null)))throw 1;
+  const n=j[0].hourly.time.length;
+  const f={model:"AROME 1,5 km (arxiu)",time:j[0].hourly.time,coves:LIVE.coves.map((c,i)=>({...c,
+   spd:j[i].hourly.wind_speed_10m.map(v=>+v.toFixed(1)),dir:j[i].hourly.wind_direction_10m.map(Math.round),hd:Array(n).fill(1)}))};
+  setF(f,Math.max(0,f.time.indexOf(d+"T12:00")),`Dia passat ${d} · AROME 1,5 km (previsió arxivada, no mesures reals)`);
+ }catch(e){$("meta").textContent="No s’han pogut carregar les dades d’aquell dia (prova una altra data).";}
+}
+fetch("forecast.json").then(r=>r.json()).then(f=>{LIVE=f;goLive()})
+ .catch(()=>$("meta").textContent="No s’ha pogut carregar forecast.json (executa «npm run forecast»).");
+$("d").max=new Date(Date.now()-2*864e5).toISOString().slice(0,10);
+$("d").onchange=()=>loadDay($("d").value);
+$("today").onclick=()=>{$("d").value="";if(LIVE)goLive()};
 map=new maplibregl.Map({container:"map",center:[4.05,39.97],zoom:9.3,style:{version:8,
  sources:{osm:{type:"raster",tileSize:256,tiles:["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],attribution:"© OpenStreetMap"}},
  layers:[{id:"osm",type:"raster",source:"osm"}]}});
@@ -64,4 +83,3 @@ map.on("load",()=>{map.addSource("c",{type:"geojson",data:{type:"FeatureCollecti
  mapReady=true;update()});
 $("h").oninput=$("k").oninput=update;
 </script></main></body></html>
-
