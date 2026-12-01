@@ -52,8 +52,27 @@ function update(){
 }
 let LIVE;
 function setF(f,h,txt){F=f;$("h").max=f.time.length-1;$("h").value=h;$("meta").textContent=txt;update()}
-function goLive(){const now=Date.now();const h=LIVE.time.findIndex(t=>new Date(t).getTime()>now)-1;
- setF(LIVE,Math.max(0,h),`Model: ${LIVE.model} · actualitzat ${new Date(LIVE.generated).toLocaleString("ca")}`)}
+let BASE;
+async function fresh(){
+ const HD="meteofrance_arome_france_hd",FB="meteofrance_arpege_europe",B=BASE.coves;
+ const q=new URLSearchParams({latitude:B.map(c=>c.lat).join(","),longitude:B.map(c=>c.lon).join(","),hourly:"wind_speed_10m,wind_direction_10m",
+  wind_speed_unit:"ms",timezone:"Europe/Madrid",past_days:"1",forecast_days:"4",models:HD+","+FB});
+ const r=await fetch("https://api.open-meteo.com/v1/forecast?"+q);if(!r.ok)throw 0;
+ let j=await r.json();j=Array.isArray(j)?j:[j];
+ const built=B.map((c,i)=>{const h=j[i].hourly,sH=h["wind_speed_10m_"+HD],dH=h["wind_direction_10m_"+HD],sF=h["wind_speed_10m_"+FB],dF=h["wind_direction_10m_"+FB];
+  const hd=sH.map((v,k)=>v!=null&&dH[k]!=null);
+  return{...c,hd,spd:sH.map((v,k)=>hd[k]?v:sF[k]),dir:dH.map((v,k)=>hd[k]?v:dF[k])}});
+ const n=Math.min(...built.map(c=>{const k=c.spd.findIndex(v=>v==null);return k<0?c.spd.length:k}));
+ if(n<24)throw 1;
+ return{model:HD+" + "+FB,live:1,generated:new Date().toISOString(),time:j[0].hourly.time.slice(0,n),
+  coves:built.map(c=>({...c,hd:c.hd.slice(0,n).map(Number),spd:c.spd.slice(0,n).map(v=>+v.toFixed(1)),dir:c.dir.slice(0,n).map(Math.round)}))};
+}
+function goLive(keep){const now=Date.now();let h=Math.max(0,LIVE.time.findIndex(t=>new Date(t).getTime()>now)-1);
+ if(keep){const k=LIVE.time.indexOf(keep);if(k>=0)h=k}
+ const age=(now-new Date(LIVE.generated))/36e5,g=new Date(LIVE.generated);
+ setF(LIVE,h,LIVE.live?`Dades en directe d’Open-Meteo · ${LIVE.model} · carregades a les ${g.toLocaleTimeString("ca",{hour:"2-digit",minute:"2-digit"})}`
+  :`Dades guardades (${g.toLocaleString("ca")}${age>4?" · poden estar desfasades":""}) · ${LIVE.model}`)}
+async function refresh(keep){try{LIVE=await fresh()}catch(e){}if(!$("d").value)goLive(keep)}
 async function loadDay(d){
  if(!d||!LIVE)return;$("meta").textContent="Carregant "+d+"…";
  const t=new Date(d+"T12:00:00Z"),D=864e5,iso=x=>new Date(x).toISOString().slice(0,10);
@@ -68,8 +87,9 @@ async function loadDay(d){
   setF(f,Math.max(0,f.time.indexOf(d+"T12:00")),`Dia passat ${d} · AROME 1,5 km (previsió arxivada, no mesures reals)`);
  }catch(e){$("meta").textContent="No s’han pogut carregar les dades d’aquell dia (prova una altra data).";}
 }
-fetch("forecast.json").then(r=>r.json()).then(f=>{LIVE=f;goLive()})
- .catch(()=>$("meta").textContent="No s’ha pogut carregar forecast.json (executa «npm run forecast»).");
+fetch("forecast.json").then(r=>r.json()).then(f=>{BASE=f;LIVE=f;goLive();refresh()})
+ .catch(()=>$("meta").textContent="No s’ha pogut carregar forecast.json.");
+setInterval(()=>{if(F&&!$("d").value)refresh(F.time[+$("h").value])},30*60*1000);
 $("d").max=new Date(Date.now()-2*864e5).toISOString().slice(0,10);
 $("d").onchange=()=>loadDay($("d").value);
 $("today").onclick=()=>{$("d").value="";if(LIVE)goLive()};
